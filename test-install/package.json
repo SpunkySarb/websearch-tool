@@ -1,0 +1,17 @@
+{
+  "name": "test-install",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "npx tsx test.ts",
+    "agent": "npx tsx agent.ts"
+  },
+  "dependencies": {
+    "openai": "^6.35.0",
+    "playwright": "^1.52.0",
+    "websearch-tool": "^1.0.2"
+  },
+  "devDependencies": {
+    "tsx": "^4.19.0"
+  }
+}
