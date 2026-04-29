@@ -1,0 +1,56 @@
+{
+  "name": "websearch-tool",
+  "version": "1.0.0",
+  "description": "Headless Chromium web search and page fetching tool for Node.js AI agents. Returns results as clean markdown with embedded hyperlinks.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "start": "npx tsx src/App.ts",
+    "build": "npx tsc",
+    "dev": "npx tsx watch src/App.ts",
+    "prepublishOnly": "npm run build"
+  },
+  "keywords": [
+    "websearch",
+    "search",
+    "playwright",
+    "chromium",
+    "headless",
+    "markdown",
+    "ai-agent",
+    "llm-tool",
+    "web-scraping",
+    "mojeek",
+    "brave-search",
+    "multi-engine"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sarbzone/websearch-tool.git"
+  },
+  "author": "sarbzone",
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "playwright": "^1.52.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.8.0",
+    "tsx": "^4.19.0"
+  }
+}

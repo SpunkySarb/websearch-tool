@@ -1,0 +1,6 @@
+node_modules/
+dist/
+*.png
+*.jpg
+.env
+.DS_Store
