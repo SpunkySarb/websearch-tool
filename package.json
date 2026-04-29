@@ -1,6 +1,6 @@
 {
   "name": "websearch-tool",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Headless Chromium web search and page fetching tool for Node.js AI agents. Returns results as clean markdown with embedded hyperlinks.",
   "type": "module",
   "main": "./dist/index.js",
