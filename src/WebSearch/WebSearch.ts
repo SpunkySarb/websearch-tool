@@ -1,4 +1,5 @@
 import { chromium, Browser, BrowserContext, Page } from "playwright";
+import * as cheerio from "cheerio";
 
 // ── Types ──────────────────────────────────────────────
 
@@ -23,6 +24,15 @@ export enum SearchEngine {
   Ecosia = "ecosia",
   Bing = "bing",
 }
+
+// ── HTTP headers ───────────────────────────────────────
+
+const HTTP_HEADERS = {
+  "User-Agent":
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+  "Accept": "text/html,application/xhtml+xml",
+  "Accept-Language": "en-US,en;q=0.9",
+};
 
 // ── Engine definitions ─────────────────────────────────
 
@@ -378,6 +388,101 @@ export class WebSearch {
     return searchMd + "\n\n---\n\n## Page Contents\n\n" + pagesMd;
   }
 
+  // ── HTTP-based search (no browser, uses fetch + cheerio) ──
+
+  async searchHttpRaw(
+    query: string,
+    engine: SearchEngine = SearchEngine.Brave,
+    maxResults = 10
+  ): Promise<SearchResult[]> {
+    const url = this.buildHttpSearchUrl(engine, query);
+    const html = await fetch(url, { headers: HTTP_HEADERS }).then((r) => r.text());
+    const results = this.extractHttpResults(html, engine);
+    return results.slice(0, maxResults);
+  }
+
+  async searchHttp(
+    query: string,
+    engine: SearchEngine = SearchEngine.Brave,
+    maxResults = 10
+  ): Promise<string> {
+    const results = await this.searchHttpRaw(query, engine, maxResults);
+    return formatSearchResults(query, results);
+  }
+
+  async searchHttpMulti(
+    query: string,
+    engines: SearchEngine[] = [SearchEngine.Brave, SearchEngine.Mojeek],
+    maxPerEngine = 7,
+    maxTotal = 15
+  ): Promise<string> {
+    const all: SearchResult[] = [];
+    const perEngine = await Promise.allSettled(
+      engines.map((e) => this.searchHttpRaw(query, e, maxPerEngine))
+    );
+    for (const result of perEngine) {
+      if (result.status === "fulfilled") all.push(...result.value);
+    }
+    const deduped = dedupeResults(all).slice(0, maxTotal);
+
+    const lines: string[] = [
+      `## Multi-Engine Search (HTTP) for "${query}"`,
+      "",
+      `Queried ${engines.length} engines — ${deduped.length} unique results:`,
+      "",
+    ];
+    deduped.forEach((r, i) => {
+      const badge = `[${r.engine}]`;
+      lines.push(`${i + 1}. **[${r.title}](${r.url})** ${badge}`);
+      lines.push(`   ${r.url}`);
+      if (r.snippet) lines.push(`   > ${r.snippet}`);
+      lines.push("");
+    });
+    return lines.join("\n");
+  }
+
+  async fetchPageHttp(url: string): Promise<FetchedPage> {
+    const html = await fetch(url, { headers: HTTP_HEADERS }).then((r) => r.text());
+    const $ = cheerio.load(html);
+    const title = $("title").text().trim() || url;
+    $("script, style, nav, footer, header, noscript, iframe, svg, img, video, audio, canvas")
+      .remove();
+    const body = $("main, article, body").first();
+    const markdown = (body.length ? body : $("body")).text()
+      .replace(/[ \t]+\n/g, "\n")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
+    return { url, title, markdown };
+  }
+
+  // ── HTTP scraping internals ───────────────────────────
+
+  private buildHttpSearchUrl(engine: SearchEngine, query: string): string {
+    switch (engine) {
+      case SearchEngine.Brave:
+        return `https://search.brave.com/search?q=${encodeURIComponent(query)}`;
+      case SearchEngine.Mojeek:
+        return `https://www.mojeek.com/search?q=${encodeURIComponent(query)}`;
+      case SearchEngine.Bing:
+        return `https://www.bing.com/search?q=${encodeURIComponent(query)}`;
+      case SearchEngine.Ecosia:
+        return `https://www.ecosia.org/search?q=${encodeURIComponent(query)}`;
+    }
+  }
+
+  private extractHttpResults(html: string, engine: SearchEngine): SearchResult[] {
+    switch (engine) {
+      case SearchEngine.Brave:
+        return extractBrave(html);
+      case SearchEngine.Mojeek:
+        return extractMojeek(html);
+      case SearchEngine.Bing:
+        return extractBing(html);
+      case SearchEngine.Ecosia:
+        return extractEcosia(html);
+    }
+  }
+
   // ── Cleanup ──────────────────────────────────────────
 
   async close(): Promise<void> {
@@ -387,4 +492,82 @@ export class WebSearch {
       this.context = null;
     }
   }
+}
+
+// ── HTTP extractors per engine ──────────────────────────
+
+function extractBrave(html: string): SearchResult[] {
+  const $ = cheerio.load(html);
+  const results: SearchResult[] = [];
+  $(".snippet").each((_i, el) => {
+    if ($(el).find(".video-snippet, .image-snippet, .news-snippet").length) return;
+    const link = $(el).find('a.title, a[class*="title"], .result-content > a').first();
+    if (!link.length) return;
+    const desc = $(el).find(".generic-snippet, [class*='description'], .snippet-content").first();
+    results.push({
+      title: link.text().trim(),
+      url: link.attr("href") || "",
+      snippet: desc.text().trim(),
+      engine: SearchEngine.Brave,
+    });
+  });
+  return results.filter((r) => r.url.startsWith("http"));
+}
+
+function extractMojeek(html: string): SearchResult[] {
+  const $ = cheerio.load(html);
+  const results: SearchResult[] = [];
+  $(".results li").each((_i, el) => {
+    const link = $(el).find("h2 a.title").first();
+    if (!link.length) return;
+    const snip = $(el).find("p.s").first();
+    results.push({
+      title: link.text().trim(),
+      url: link.attr("href") || "",
+      snippet: snip.text().trim(),
+      engine: SearchEngine.Mojeek,
+    });
+  });
+  return results.filter((r) => r.url.startsWith("http"));
+}
+
+function extractBing(html: string): SearchResult[] {
+  const $ = cheerio.load(html);
+  const results: SearchResult[] = [];
+  $(".b_algo").each((_i, el) => {
+    const link = $(el).find("h2 a").first();
+    if (!link.length) return;
+    const snip = $(el).find(".b_caption p, .b_lineclamp, .b_algoSlug").first();
+    results.push({
+      title: link.text().trim(),
+      url: decodeBingUrl(link.attr("href") || ""),
+      snippet: snip.text().trim(),
+      engine: SearchEngine.Bing,
+    });
+  });
+  return results.filter((r) => r.url.startsWith("http"));
+}
+
+function extractEcosia(html: string): SearchResult[] {
+  const $ = cheerio.load(html);
+  const results: SearchResult[] = [];
+  // Ecosia renders via Vue — we scrape what we can from SSR fallback
+  $(".result, article.result").each((_i, el) => {
+    const links = $(el).find('a[href*="//"]');
+    let best: any = null;
+    links.each((_j, a) => {
+      const h = $(a).attr("href") || "";
+      if (h.includes("support.ecosia.org") || h.includes("support.google.com")) return;
+      if (!best) best = a;
+    });
+    if (!best) return;
+    const snip = $(el).find(".result__snippet, p").first();
+    results.push({
+      title: $(best).text().trim(),
+      url: $(best).attr("href") || "",
+      snippet: snip.text().trim(),
+      engine: SearchEngine.Ecosia,
+    });
+  });
+  return results.filter((r) => r.url.startsWith("http"));
 }
