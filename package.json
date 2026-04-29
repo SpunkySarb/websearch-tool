@@ -39,7 +39,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/sarbzone/websearch-tool.git"
+    "url": "git+https://github.com/SpunkySarb/websearch-tool.git"
   },
   "author": "sarbzone",
   "engines": {

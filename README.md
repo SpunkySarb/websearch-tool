@@ -1,5 +1,8 @@
 # websearch-tool
 
+[![npm version](https://img.shields.io/npm/v/websearch-tool)](https://www.npmjs.com/package/websearch-tool)
+[![GitHub repo](https://img.shields.io/badge/github-SpunkySarb%2Fwebsearch--tool-blue)](https://github.com/SpunkySarb/websearch-tool)
+
 Headless Chromium web search and page fetching for Node.js AI agents. Uses Playwright to search across multiple engines (Mojeek, Brave, Ecosia, Bing) and returns all results as clean markdown with embedded hyperlinks.
 
 ## Install
